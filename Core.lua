@@ -244,6 +244,8 @@ local function release(frame)
     for _, p in ipairs(saved.points) do frame:SetPoint(unpack(p)) end
     frame:SetScript("OnDragStart", saved.dragStart)
     frame:SetScript("OnDragStop", saved.dragStop)
+    -- our own button for an add-on menu entry has no place on the minimap
+    if frame.bdMenuEntry then frame:Hide() end
     laying = false
 end
 
@@ -269,6 +271,167 @@ local function wakeHiddenButtons()
     end
 end
 
+-- ------------------------------------------------------------------ add-ons with no minimap button
+
+-- Some add-ons put no button on the minimap at all, or only for some classes (Hunter's Field
+-- Guide makes its button only for hunters), and are reached only through the game's add-on
+-- menu by the minimap (AddonCompartmentFrame). Button Drawer makes its own drawer button for
+-- each such entry, so every add-on with a launcher is in the drawer. Its click runs the same
+-- function the add-on menu runs. An add-on that has a minimap button of its own (collected
+-- above) gets no second one.
+
+-- "LibDBIcon10_Leatrix_Plus" -> "leatrixplus", "GearQuestMinimapButton" -> "gearquest"
+local function core(text)
+    text = string.lower(tostring(text or ""))
+    text = string.gsub(text, "|c%x%x%x%x%x%x%x%x", "")
+    text = string.gsub(text, "|r", "")
+    text = string.gsub(text, "^libdbicon10_", "")
+    for _, tail in ipairs({ "minimapbutton", "minimapicon", "mapicon", "minimap", "button", "icon" }) do
+        text = string.gsub(text, tail .. "$", "")
+    end
+    return (string.gsub(text, "[^%w]", ""))
+end
+
+-- Does one of the collected (shown) or kept-on-the-minimap buttons belong to this add-on?
+local function hasOwnButton(folder, title)
+    local keys = { core(folder), core(title) }
+    local names = {}
+    for frame in pairs(adopted) do
+        -- only a button that is really there counts: an add-on may keep its own hidden (Hunter's
+        -- Field Guide hides its LibDBIcon button for every class but hunters)
+        if not frame.bdMenuEntry and frame:IsShown() then names[#names + 1] = frame:GetName() end
+    end
+    for name in pairs(db.ignore) do names[#names + 1] = name end
+    for _, name in ipairs(names) do
+        local c = type(name) == "string" and not name:find("^ButtonDrawerAddon_") and core(name) or ""
+        for _, k in ipairs(keys) do
+            -- the same name ("DBM"), or one inside the other when both are long enough to be safe
+            if k ~= "" and (k == c or (#c >= 4 and #k >= 4
+                and (string.find(k, c, 1, true) or string.find(c, k, 1, true)))) then return true end
+        end
+    end
+    return false
+end
+
+local menuButtons = {}         -- add-on folder (or menu text) -> our button
+
+-- Add-on menu entries: the ones the game builds from "## AddonCompartmentFunc" in a TOC, and
+-- the ones an add-on registers itself (AddonCompartmentFrame:RegisterAddon).
+local function menuEntries()
+    local list, byTitle = {}, {}
+    local getMeta = C_AddOns and C_AddOns.GetAddOnMetadata
+    if getMeta then
+        for index = 1, C_AddOns.GetNumAddOns() do
+            local folder, title = C_AddOns.GetAddOnInfo(index)
+            local fn = getMeta(index, "AddonCompartmentFunc")
+            if fn and folder and folder ~= ADDON and C_AddOns.IsAddOnLoaded(folder)
+                and type(_G[fn]) == "function" then
+                local entry = { key = folder, folder = folder, title = title or folder,
+                                icon = getMeta(index, "IconTexture") or getMeta(index, "IconAtlas"),
+                                onEnter = getMeta(index, "AddonCompartmentFuncOnEnter"),
+                                onLeave = getMeta(index, "AddonCompartmentFuncOnLeave") }
+                entry.click = function(mouse) _G[fn](folder, mouse) end
+                list[#list + 1] = entry
+                byTitle[title or folder] = true
+            end
+        end
+    end
+    local frame = _G.AddonCompartmentFrame
+    if frame and type(frame.registeredAddons) == "table" then
+        for _, data in ipairs(frame.registeredAddons) do
+            if type(data) == "table" and type(data.text) == "string" and not byTitle[data.text]
+                and type(data.func) == "function" then
+                local entry = { key = data.text, title = data.text, icon = data.icon,
+                                funcOnEnter = data.funcOnEnter, funcOnLeave = data.funcOnLeave }
+                -- the game's menu calls func(data, menuInputData, menu)
+                entry.click = function(mouse) data.func(data, { buttonName = mouse }, nil) end
+                list[#list + 1] = entry
+            end
+        end
+    end
+    return list
+end
+
+local function menuButton(entry)
+    local name = "ButtonDrawerAddon_" .. string.gsub(entry.key, "[^%w_]", "")
+    local b = CreateFrame("Button", name, Minimap)
+    b.bdMenuEntry = true
+    b:SetSize(31, 31)
+    b:RegisterForClicks("LeftButtonUp")
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+    bg:SetSize(20, 20)
+    bg:SetPoint("TOPLEFT", 7, -6)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(18, 18)
+    b.icon:SetPoint("TOPLEFT", 7, -6)
+    local icon = entry.icon
+    if type(icon) == "string" and C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(icon) then
+        b.icon:SetAtlas(icon)
+    elseif icon then
+        b.icon:SetTexture(icon)
+    else
+        b.icon:SetTexture(134400)
+    end
+    local border = b:CreateTexture(nil, "OVERLAY")
+    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    border:SetSize(53, 53)
+    border:SetPoint("TOPLEFT")
+    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    b:SetScript("OnClick", function(_, mouse)
+        local ok, err = pcall(entry.click, mouse or "LeftButton")
+        if not ok then geterrorhandler()(err) end
+    end)
+    b:SetScript("OnEnter", function(self)
+        if entry.onEnter and type(_G[entry.onEnter]) == "function" then
+            pcall(_G[entry.onEnter], entry.folder, self)
+        elseif entry.funcOnEnter then
+            pcall(entry.funcOnEnter, self)
+        else
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:SetText(entry.title)
+            GameTooltip:AddLine("Click: open (as in the game's add-on menu)", 1, 1, 1)
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave", function(self)
+        if entry.onLeave and type(_G[entry.onLeave]) == "function" then
+            pcall(_G[entry.onLeave], entry.folder, self)
+        elseif entry.funcOnLeave then
+            pcall(entry.funcOnLeave, self)
+        end
+        GameTooltip:Hide()
+    end)
+    b:SetPoint("CENTER", Minimap, "CENTER", 0, 0)
+    b:Hide()            -- shown once it is in the drawer; never left lying on the minimap
+    return b
+end
+
+local function scanMenuEntries()
+    local found = 0
+    for _, entry in ipairs(menuEntries()) do
+        local b = menuButtons[entry.key]
+        local own = hasOwnButton(entry.folder or entry.key, entry.title)
+        if not b and not own then
+            b = menuButton(entry)
+            menuButtons[entry.key] = b
+        end
+        if b then
+            local name = b:GetName()
+            if own or db.ignore[name] then
+                -- its add-on brought its own button after all, or it is switched off in the manage window
+                if adopted[b] then release(b) end
+                b:Hide()
+            elseif not adopted[b] then
+                adopt(b)
+                b:Show()
+                found = found + 1
+            end
+        end
+    end
+    return found
+end
+
 local function scan()
     if not drawer then return end
     wakeHiddenButtons()
@@ -276,13 +439,14 @@ local function scan()
     for _, parent in ipairs({ Minimap, MinimapBackdrop, MinimapCluster }) do
         if parent then
             for _, child in ipairs({ parent:GetChildren() }) do
-                if child ~= main and isAddonButton(child, parent) then
+                if child ~= main and not child.bdMenuEntry and isAddonButton(child, parent) then
                     adopt(child)
                     found = found + 1
                 end
             end
         end
     end
+    found = found + scanMenuEntries()
     if found > 0 then queueLayout() end
 end
 

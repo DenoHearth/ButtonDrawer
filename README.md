@@ -17,6 +17,9 @@ in. The drawer stays open until you close it.
   button an addon hangs on the minimap, whatever it is called. Blizzard's own minimap
   controls and map pins are left alone. Opening the drawer looks again, so a button
   created late is picked up too.
+- **Addons without a minimap button too.** An addon that is only in the game's add-on menu
+  by the minimap (or hides its minimap button for your class) gets a button in the drawer
+  that does what its menu entry does. Addons with their own button never get a second one.
 - **Buttons stay put.** When an addon tries to move its button back onto the minimap,
   Button Drawer puts it back in the drawer.
 - **Built-in Lua error button.** The first cell of the drawer is an error button: grey

@@ -150,6 +150,7 @@ end
 -- A readable name for a button frame: "LibDBIcon10_Questie" is "Questie".
 local function DisplayName(name)
     local short = string.gsub(name, "^LibDBIcon10_", "")
+    short = string.gsub(short, "^ButtonDrawerAddon_", "")   -- our button for an add-on menu entry
     short = string.gsub(short, "Mini[Mm]apButton$", "")
     short = string.gsub(short, "MinimapIcon$", "")
     short = string.gsub(short, "_+$", "")
