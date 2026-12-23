@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.5.0 — 2026-12-23
+
+- New: bar drawers. A **Bar** button in the drawer, next to Set, makes a button for your action bar that folds out a column of whatever you put in it: spells, items, macros, mounts, toys, pets and equipment sets. Click one and it is used, and the column closes. It opens and works in combat too
+- Fill it with the Add buttons in its window (your spells, bags, macros, mounts, toys, pets and sets, with a search), or drop things on the window, on the open column or on the drawer's button on the bar. Up, Down and Remove for everything in it
+- Up to eight drawers for each character, each with its own picture. "Put it in a free bar slot" places one for you; "Close after use" can be switched off, then the column stays open until you click its button again
+- It shows cooldowns, how many you have left and what you cannot use now. A spell put in at its highest rank follows new ranks by itself
+- The column opens up from a low bar, down from a high one and beside an upright one, and starts a second column when the screen has no more room
+- This version has a new file: restart the game once after updating, a /reload is not enough
+
 ## v1.4.1 — 2026-12-23
 
 - Addon macros on your action bars no longer show a grid of small pictures. Some addons keep several pictures of their button in one file (normal, pressed, lit); the macro and the Set window now show only the one the addon's own button shows

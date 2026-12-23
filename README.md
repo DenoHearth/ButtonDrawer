@@ -28,6 +28,10 @@ in. The drawer stays open until you close it.
   (Previous / Next), with Mark (this one) and Mark All (every error) for one Ctrl+C, Clear and
   Close. Errors survive a /reload. It replaces the default error popup.
 - **Movable.** Drag the drawer button around the minimap; the position is saved.
+- **Bar drawers.** The Bar cell makes a button for your action bar that folds out a column of
+  whatever you put in it: spells, items, macros, mounts, toys, pets, equipment sets. Works in
+  combat. Fill it with Add buttons and a search, or drop things on it. Up to eight for each
+  character.
 - **Manage window.** The Set cell in the drawer (or `/bd config`) lists every button with On,
   Up and Down, and sets icon size, columns and opening on mouse-over. No dragging needed.
 - **Opens the right way.** The drawer folds out away from the nearest screen edges.
@@ -56,6 +60,7 @@ in. The drawer stays open until you close it.
 - `/bd columns N` - buttons per row
 - `/bd ignore NAME` - leave one button on the minimap (run it again to take it back)
 - `/bd list` - list the collected buttons by name
+- `/bd bar` - open the bar drawer window
 - `/bd errors` - open the Lua error window
 - `/bd reset` - restore defaults
 
@@ -63,8 +68,13 @@ in. The drawer stays open until you close it.
 
 - `Core.lua` - finding, adopting and laying out minimap buttons; the drawer; commands
 - `Errors.lua` - the error catcher and its window
+- `Manage.lua` - the Set window, addon macros and their pictures on the action bars
+- `Bars.lua` - the bar drawers: the column, its window, dropping things in
 
 ## Limits
+
+- What is in a bar drawer can only be changed out of combat; opening and using it always works.
+- The button on the bar is a macro ("BD Drawer 1"), so each drawer takes one place in `/macro`.
 
 - Protected and forbidden frames are never touched, so a button the game locks stays where
   it is.

@@ -183,6 +183,10 @@ local function CopyArt(to, art, from)
     end
 end
 
+-- the same look for the bar drawer window (Bars.lua)
+ns.ui = { C = C, Fill = Fill, Outline = Outline, Text = Text, Heading = Heading, Tooltip = Tooltip,
+          Paint = Paint, Flat = Flat, Switch = Switch, CopyArt = CopyArt }
+
 -- ------------------------------------------------------------------ macros
 -- A macro that does what a click on a button would do, so an addon's window can be opened
 -- from an action bar like a spell. The macro is made (or brought up to date) and put on the
@@ -218,6 +222,8 @@ local function MacroIcon(icon, fallback)
     end
     return fallback
 end
+
+ns.MacroIcon = MacroIcon
 
 -- The icon a "/click" macro gets when its button has no game icon of its own.
 local function KnownIcon(target)
@@ -278,9 +284,14 @@ local function Say(text, r, g, b)
         macroNote:SetText(text)
         macroNote:SetTextColor(r or C.text[1], g or C.text[2], b or C.text[3])
     end
-    print("|cff84ccffButton Drawer:|r " .. text)
+    if ns.TellBars and _G.ButtonDrawerBarsWindow and _G.ButtonDrawerBarsWindow:IsShown() then
+        ns.TellBars(text, g and g < 0.5)
+    else
+        print("|cff84ccffButton Drawer:|r " .. text)
+    end
 end
 
+-- True when the macro is on the mouse.
 -- name: macro name; icon: a file id or icon name (already through MacroIcon); body: the macro text.
 local function MakeMacro(name, icon, body)
     if InCombatLockdown() then
@@ -314,7 +325,9 @@ local function MakeMacro(name, icon, body)
     PickupMacro(index)
     Say(string.format("Macro \"%s\" %s and is on your mouse: click an action bar slot to put it there.",
         name, made and "made" or "updated"), C.accent[1], C.accent[2], C.accent[3])
+    return true
 end
+ns.MakeMacro = MakeMacro
 
 -- Macros made by 1.3.0/1.3.1 carry the question mark and turn green; 1.3.2 gave every addon
 -- with its own art the same gizmo. Give every "BD ..." macro of
@@ -598,17 +611,23 @@ local BAR_PREFIXES = {
     "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton", "MultiBarLeftButton",
     "MultiBarRightButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button",
 }
+ns.BAR_PREFIXES = BAR_PREFIXES
 local painting = false
 
--- The addon's own picture for the macro on this action slot, or nil.
-local function ArtForAction(action)
-    if not action then return nil end
-    local kind, id = GetActionInfo(action)
-    if kind ~= "macro" or not id then return nil end
+-- The addon's own picture for a "BD ..." macro (its place in the macro list), or nil.
+function ns.ArtForMacro(id)
     local name, _, body = GetMacroInfo(id)
     if not name or not body or string.sub(name, 1, 3) ~= "BD " then return nil end
     local target = string.match(body, "^/click ([%w_]+)%s*$")
     if target then return IconOf(_G[target]) end
+end
+
+-- The same for the macro on this action slot.
+local function ArtForAction(action)
+    if not action then return nil end
+    local kind, id = GetActionInfo(action)
+    if kind ~= "macro" or not id then return nil end
+    return ns.ArtForMacro(id)
 end
 
 local function PaintAction(button)

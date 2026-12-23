@@ -16,7 +16,7 @@ local defaults = { angle = 215, columns = 6, ignore = {}, order = {}, size = 32,
 local db
 ns.SIZE_MIN, ns.SIZE_MAX = 20, 48
 
-local main, drawer, errorButton, settingsButton
+local main, drawer, errorButton, settingsButton, barsButton
 local adopted = {}             -- frame -> its original parent, points and drag scripts
 local laying = false           -- true while this addon itself moves a button
 local layoutQueued = false
@@ -155,6 +155,7 @@ local function layout()
     local cells = { errorButton }
     for _, frame in ipairs(buttons) do cells[#cells + 1] = frame end
     cells[#cells + 1] = settingsButton
+    cells[#cells + 1] = barsButton
     local columns = math.max(1, math.min(db.columns, #cells))
     local rows = math.ceil(#cells / columns)
     drawer:SetSize(columns * cell + PAD * 2, rows * cell + PAD * 2)
@@ -663,6 +664,15 @@ local function build()
     settingsButton.label:SetText("Set")
     settingsButton:SetScript("OnClick", function() ns.ToggleManage() end)
     tooltip(settingsButton, "Settings", "Which buttons are in the drawer, their order, size and columns")
+    if ns.ToggleBars then
+        barsButton = square(drawer, 28, 0.35, 0.35, 0.38)
+        barsButton.label = barsButton:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        barsButton.label:SetPoint("CENTER")
+        barsButton.label:SetText("Bar")
+        barsButton:SetScript("OnClick", function() ns.ToggleBars() end)
+        tooltip(barsButton, "Bar drawers", "A button for your action bar that folds out everything you put in it:",
+                "spells, items, macros, mounts, toys, pets")
+    end
     ns.OnErrorsChanged(refreshErrors)
     refreshErrors()
     layout()
@@ -681,6 +691,7 @@ frame:SetScript("OnEvent", function(_, event, name)
             for key, value in pairs(defaults) do
                 if db[key] == nil then db[key] = type(value) == "table" and {} or value end
             end
+            if ns.StartBars then ns.StartBars() end      -- a new file is there after a game restart only
         elseif drawer then
             C_Timer.After(1, scan)          -- an addon that loads later brings its button later
         end
@@ -723,6 +734,8 @@ SlashCmdList.BUTTONDRAWER = function(msg)
         ns.ToggleErrorWindow()
     elseif cmd == "config" or cmd == "settings" or cmd == "options" then
         ns.ToggleManage()
+    elseif (cmd == "bar" or cmd == "bars") and ns.ToggleBars then
+        ns.ToggleBars()
     else
         toggleDrawer()
     end
