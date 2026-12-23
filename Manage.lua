@@ -157,17 +157,29 @@ local function DisplayName(name)
     return short ~= "" and short or name
 end
 
--- The picture on a minimap button: its icon field, or its first plain texture.
+-- The picture on a minimap button: its icon field, or its first plain texture. Second value: the
+-- texture object it is on, which knows the crop.
 local function IconOf(frame)
     if not frame then return nil end
     local icon = frame.icon
-    if type(icon) == "table" and icon.GetTexture and icon:GetTexture() then return icon:GetTexture() end
+    if type(icon) == "table" and icon.GetTexture and icon:GetTexture() then return icon:GetTexture(), icon end
     for _, layer in ipairs({ "ARTWORK", "BACKGROUND" }) do
         for _, region in ipairs({ frame:GetRegions() }) do
             if region:GetObjectType() == "Texture" and region:GetDrawLayer() == layer and region:GetTexture() then
-                return region:GetTexture()
+                return region:GetTexture(), region
             end
         end
+    end
+end
+
+-- Puts a button's picture on another texture with the same crop. Some addons keep several pictures
+-- in one file (normal, pressed, lit) and show one of them; without the crop the whole sheet appears.
+local function CopyArt(to, art, from)
+    to:SetTexture(art)
+    if from and from.GetTexCoord then
+        to:SetTexCoord(from:GetTexCoord())
+    else
+        to:SetTexCoord(0, 1, 0, 1)
     end
 end
 
@@ -402,7 +414,8 @@ function ns.RefreshManage()
         row.entry = entry
         if entry then
             row.on:Set(entry.on)
-            row.icon:SetTexture(IconOf(entry.frame) or 134400)
+            local art, from = IconOf(entry.frame)
+            CopyArt(row.icon, art or 134400, from)
             row.icon:SetDesaturated(not entry.on)
             row.name:SetText(DisplayName(entry.name))
             local color = entry.on and C.text or C.dim
@@ -595,16 +608,21 @@ local function ArtForAction(action)
     local name, _, body = GetMacroInfo(id)
     if not name or not body or string.sub(name, 1, 3) ~= "BD " then return nil end
     local target = string.match(body, "^/click ([%w_]+)%s*$")
-    return target and IconOf(_G[target])
+    if target then return IconOf(_G[target]) end
 end
 
 local function PaintAction(button)
     if painting or not button.icon then return end
-    local art = ArtForAction(button.action)
+    local art, from = ArtForAction(button.action)
     if art then
+        -- the crop the game uses here, to put back once something else lies on this slot
+        if not button.bdCrop then button.bdCrop = { button.icon:GetTexCoord() } end
         painting = true
-        button.icon:SetTexture(art)
+        CopyArt(button.icon, art, from)
         painting = false
+    elseif button.bdCrop then
+        button.icon:SetTexCoord(unpack(button.bdCrop))
+        button.bdCrop = nil
     end
 end
 

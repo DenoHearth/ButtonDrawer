@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.4.1 — 2026-12-23
+
+- Addon macros on your action bars no longer show a grid of small pictures. Some addons keep several pictures of their button in one file (normal, pressed, lit); the macro and the Set window now show only the one the addon's own button shows
+
 ## v1.4.0 — 2026-12-04
 
 - Addons with no minimap button of their own now get one in the drawer too. Some addons only have an entry in the game's add-on menu by the minimap, or make their minimap button only for some classes (Hunter's Field Guide shows its button to hunters only). Button Drawer now makes a drawer button for every entry in that menu whose addon has no button in the drawer. It shows the addon's own icon, and clicking it does the same as clicking the addon in the game's menu
