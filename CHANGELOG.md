@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.5.1 — 2026-12-25
+
+- Fixed: a profession in a bar drawer stopped working when you learned its next rank (Journeyman, Expert, Artisan), and had to be put in again. It now goes on to the new rank by itself. Professions already in your drawers are put right at login
+- The same for any other spell whose old rank is taken away when you learn the next one, such as the abilities of a pet. A lower rank you put in on purpose still stays that rank for as long as you have it
+
 ## v1.5.0 — 2026-12-23
 
 - New: bar drawers. A **Bar** button in the drawer, next to Set, makes a button for your action bar that folds out a column of whatever you put in it: spells, items, macros, mounts, toys, pets and equipment sets. Click one and it is used, and the column closes. It opens and works in combat too

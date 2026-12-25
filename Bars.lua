@@ -70,7 +70,9 @@ local function MacroName(n) return "BD Drawer " .. n end
 
 -- ------------------------------------------------------------------ one thing in a drawer
 -- { k = kind, id = ... } or { k = kind, name = ... }. A spell dropped at its highest rank follows
--- new ranks (top = true); a lower rank stays that rank.
+-- new ranks (top = true); a lower rank stays that rank for as long as the character has it.
+-- Some ranks take the place of the one before: every profession, and the spells of a pet. The old
+-- number then does nothing any more, so those always go on to the rank that is there now.
 
 local function TopRank(id)
     local name = C_Spell.GetSpellName(id)
@@ -78,9 +80,60 @@ local function TopRank(id)
     return info and info.spellID or id, name
 end
 
+local PLAYER, PET = Enum.SpellBookSpellBank.Player, Enum.SpellBookSpellBank.Pet
+local ranks = nil               -- what Ranks() read; nil: read again
+
+-- The spells the character has now, name -> id: trade = professions, book = the highest rank of
+-- everything else, the pet's too. Professions stand outside the skill lines of the spellbook, and
+-- the game has a second set of spells with the same names, so a name alone may find the wrong one.
+local function Ranks()
+    if ranks then return ranks end
+    ranks = { trade = {}, book = {} }
+    local kinds, low = Enum.SpellBookItemType, {}
+    local function Read(into, slot, bank, only)
+        local item = C_SpellBook.GetSpellBookItemInfo(slot, bank)
+        if not item or item.isPassive or not item.spellID or not item.name then return end
+        if item.itemType ~= kinds.Spell and item.itemType ~= kinds.PetAction then return end
+        if only and item.name ~= only then return end
+        local lower = C_SpellBook.IsSpellBookItemLowRank(slot, bank)
+        if into[item.name] and (lower or not low[into[item.name]]) then return end
+        into[item.name], low[item.spellID] = item.spellID, lower
+    end
+    local trades = { GetProfessions() }
+    for i = 1, 5 do                                        -- there are holes in it
+        if trades[i] then
+            local name, _, _, _, count, offset = GetProfessionInfo(trades[i])
+            count, offset = count or 0, offset or 0
+            for slot = offset + 1, offset + math.max(count, 1) do
+                Read(ranks.trade, slot, PLAYER, count == 0 and name or nil)
+            end
+        end
+    end
+    for line = 1, C_SpellBook.GetNumSpellBookSkillLines() or 0 do
+        local info = C_SpellBook.GetSpellBookSkillLineInfo(line)
+        if info and not info.offSpecID then
+            for slot = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
+                Read(ranks.book, slot, PLAYER)
+            end
+        end
+    end
+    for slot = 1, C_SpellBook.HasPetSpells() or 0 do Read(ranks.book, slot, PET) end
+    return ranks
+end
+
+local function Known(id)
+    return C_SpellBook.IsSpellKnown(id, PLAYER) or C_SpellBook.IsSpellInSpellBook(id, PLAYER, true)
+        or C_SpellBook.IsSpellKnown(id, PET)
+end
+
+-- The spell this is now, and where that was read when its name would not do: "trade" or "book".
 local function SpellNow(entry)
-    if entry.top then return (TopRank(entry.id)) end
-    return entry.id
+    local id, name = entry.id, C_Spell.GetSpellName(entry.id)
+    if not name then return id end
+    if Ranks().trade[name] then return Ranks().trade[name], "trade" end
+    if entry.top then id = TopRank(id) end
+    if not Known(id) and Ranks().book[name] then return Ranks().book[name], "book" end
+    return id
 end
 
 local function MacroIndex(name)
@@ -103,9 +156,9 @@ local asked = {}                -- items whose name the game was asked for
 local function Look(entry)
     local k = entry.k
     if k == "spell" then
-        local id = SpellNow(entry)
+        local id, from = SpellNow(entry)
         local sub = not entry.top and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(id)
-        return { name = C_Spell.GetSpellName(id), icon = C_Spell.GetSpellTexture(id), spell = id,
+        return { name = C_Spell.GetSpellName(id), icon = C_Spell.GetSpellTexture(id), spell = id, exact = from ~= nil,
                  kind = sub and sub ~= "" and sub or "Spell" }
     elseif k == "item" or k == "toy" then
         local name = C_Item.GetItemNameByID(entry.id)
@@ -146,6 +199,8 @@ local function SameThing(a, b)
 end
 
 local function SpellEntry(id)
+    local now, from = SpellNow({ id = id })
+    if from == "trade" then return { k = "spell", id = now, top = true } end
     return { k = "spell", id = id, top = TopRank(id) == id or nil }
 end
 
@@ -309,7 +364,7 @@ local function Arm(button, entry, look)
         kind = nil
     elseif entry.k == "spell" then
         -- by name the game casts the highest rank known, by number exactly this rank
-        kind, attribute, value = "spell", "spell", entry.top and look.name or look.spell
+        kind, attribute, value = "spell", "spell", entry.top and not look.exact and look.name or look.spell
     elseif entry.k == "mount" then
         kind, attribute, value = "spell", "spell", look.name
     elseif entry.k == "item" then
@@ -347,6 +402,11 @@ local function FillColumn(n)
     local count = math.min(#items, SLOTS)
     for i = 1, count do
         local entry, button = items[i], ButtonOf(pop, i)
+        if entry.k == "spell" then
+            -- a profession is kept as the rank it is now
+            local now, from = SpellNow(entry)
+            if from == "trade" then entry.id, entry.top = now, true end
+        end
         local look = Look(entry)
         button.look = look
         CopyArt(button.icon, look.icon or QUESTION_MARK, look.from)
@@ -522,6 +582,7 @@ end
 
 local function Refresh()
     if not hub then return end
+    ranks = nil
     RefreshArrows()
     if Locked() then
         waiting = true
@@ -729,6 +790,7 @@ events:RegisterEvent("PLAYER_LOGIN")
 
 local REFRESH_ON = {
     "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "UPDATE_MACROS", "SPELLS_CHANGED",
+    "LEARNED_SPELL_IN_SKILL_LINE", "SKILL_LINES_CHANGED",
     "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "EDIT_MODE_LAYOUTS_UPDATED", "EQUIPMENT_SETS_CHANGED",
     "PLAYER_ENTERING_WORLD",
 }
@@ -747,6 +809,7 @@ events:SetScript("OnEvent", function(self, event)
         self:RegisterEvent("PLAYER_REGEN_DISABLED")
         self:RegisterEvent("CURSOR_CHANGED")
         self:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+        self:RegisterUnitEvent("UNIT_PET", "player")
         Refresh()
     elseif updateOn[event] then
         for n = 1, DRAWERS do
@@ -762,6 +825,7 @@ events:SetScript("OnEvent", function(self, event)
     elseif event == "GET_ITEM_INFO_RECEIVED" then
         if window and window:IsShown() then RefreshWindow() end
     else
+        ranks = nil
         QueueRefresh()
     end
 end)
